@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --color-primary: #2563eb;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #1e293b;
+}

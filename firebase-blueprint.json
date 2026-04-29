@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "avatar": { "type": "string" },
+        "role": { "type": "string", "enum": ["student", "teacher", "ai"] },
+        "email": { "type": "string" },
+        "points": { "type": "number" },
+        "titleName": { "type": "string" }
+      },
+      "required": ["id", "name", "role"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Educational question posted by a student",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "subject": { "type": "string", "enum": ["Math", "Physics"] },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatar": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "likes": { "type": "number" }
+      },
+      "required": ["title", "content", "subject", "authorId", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Reply or AI response to a question",
+      "type": "object",
+      "properties": {
+        "content": { "type": "string" },
+        "author": { "$ref": "#/entities/User" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "isVerified": { "type": "boolean" }
+      },
+      "required": ["content", "author", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time notification for user activity",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["reply", "verify", "points"] },
+        "message": { "type": "string" },
+        "questionId": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Stores user profiles"
+    },
+    "/questions/{questionId}": {
+      "schema": "Question",
+      "description": "Stores top-level questions"
+    },
+    "/questions/{questionId}/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Stores replies to a specific question"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Stores user notifications"
+    }
+  }
+}

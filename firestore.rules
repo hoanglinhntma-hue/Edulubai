@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isTeacher() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+    }
+
+    // Validation Helpers
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'avatar', 'role']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.avatar is string && data.avatar.size() <= 500 &&
+             data.role in ['student', 'teacher', 'ai'];
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['title', 'content', 'subject', 'authorId', 'authorName', 'authorAvatar', 'createdAt', 'likes']) &&
+             data.title is string && 
+             data.content is string && 
+             data.subject in ['Math', 'Physics'] &&
+             data.authorId == request.auth.uid &&
+             data.createdAt == request.time &&
+             data.likes is number;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['content', 'author', 'createdAt']) &&
+             data.content is string && data.content.size() <= 10000 &&
+             data.author.id is string &&
+             data.createdAt == request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'type', 'message', 'createdAt', 'isRead']) &&
+             data.userId is string &&
+             data.type in ['reply', 'verify', 'points'] &&
+             data.createdAt == request.time &&
+             data.isRead == false;
+    }
+
+    // 1. Users Collection
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar'])) || 
+                    (isSignedIn() && incoming().diff(existing()).affectedKeys().hasAny(['points', 'titleName']));
+    }
+
+    // 2. Questions Collection
+    match /questions/{questionId} {
+      allow read: if true; 
+      allow create: if isSignedIn() && isValidId(questionId) && isValidQuestion(incoming());
+      allow update: if isSignedIn() && (
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likes']) && (incoming().likes == existing().likes + 1 || incoming().likes == existing().likes - 1)) ||
+        (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'subject']))
+      );
+      allow delete: if isOwner(existing().authorId);
+
+      // Comments Subcollection
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if isSignedIn() && isValidId(commentId) && isValidComment(incoming());
+        allow update: if isSignedIn() && (
+            (isTeacher() && incoming().diff(existing()).affectedKeys().hasOnly(['isVerified'])) ||
+            (isOwner(existing().author.id) && incoming().diff(existing()).affectedKeys().hasOnly(['content']))
+        );
+        allow delete: if isOwner(existing().author.id);
+      }
+    }
+
+    // 3. Notifications Collection
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isSignedIn() && isValidNotification(incoming());
+      allow update: if isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isOwner(existing().userId);
+    }
+  }
+}
